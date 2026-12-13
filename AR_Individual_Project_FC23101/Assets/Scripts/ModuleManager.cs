@@ -110,6 +110,12 @@ public class ModuleManager : MonoBehaviour
     public event Action OnReturnedToMenu;
 
     private int pendingIndex = -1;
+    private Vector3 placedScale;
+    private float scaleMultiplier = 1f;
+
+    private const float MinScaleMultiplier = 0.25f;
+    private const float MaxScaleMultiplier = 4f;
+    private const float ScrollScaleStep = 1.1f;
 
     private void Awake()
     {
@@ -128,6 +134,46 @@ public class ModuleManager : MonoBehaviour
     private void OnDisable()
     {
         if (placement != null) placement.OnPlacePoseChosen -= HandlePlace;
+    }
+
+    private void Update()
+    {
+        if (Current == null) return;
+
+#if UNITY_EDITOR
+        float scroll = Input.mouseScrollDelta.y;
+        if (!Mathf.Approximately(scroll, 0f))
+            ScaleCurrent(Mathf.Pow(ScrollScaleStep, scroll));
+#else
+        if (Input.touchCount != 2) return;
+
+        Touch first = Input.GetTouch(0);
+        Touch second = Input.GetTouch(1);
+        if (first.phase != TouchPhase.Moved && second.phase != TouchPhase.Moved)
+            return;
+        if (IsStartingOrEnding(first) || IsStartingOrEnding(second))
+            return;
+
+        float previousDistance = Vector2.Distance(first.position - first.deltaPosition,
+            second.position - second.deltaPosition);
+        float currentDistance = Vector2.Distance(first.position, second.position);
+        if (previousDistance > 1f && currentDistance > 1f)
+            ScaleCurrent(currentDistance / previousDistance);
+#endif
+    }
+
+#if !UNITY_EDITOR
+    private static bool IsStartingOrEnding(Touch touch)
+    {
+        return touch.phase == TouchPhase.Began || touch.phase == TouchPhase.Ended ||
+            touch.phase == TouchPhase.Canceled;
+    }
+#endif
+
+    private void ScaleCurrent(float factor)
+    {
+        scaleMultiplier = Mathf.Clamp(scaleMultiplier * factor, MinScaleMultiplier, MaxScaleMultiplier);
+        Current.transform.localScale = placedScale * scaleMultiplier;
     }
 
     public void SelectModule(int index)
@@ -153,6 +199,8 @@ public class ModuleManager : MonoBehaviour
         Current = Instantiate(modulePrefabs[pendingIndex], pose.position, pose.rotation);
         CurrentIndex = pendingIndex;
         Current.OnShown();
+        placedScale = Current.transform.localScale;
+        scaleMultiplier = 1f;
 
         placement.PlacementEnabled = false;
         pendingIndex = -1;
